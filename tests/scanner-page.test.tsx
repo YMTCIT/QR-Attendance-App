@@ -3,8 +3,8 @@
  * Proves the camera session is started ONCE and is never stopped/restarted,
  * that rapid duplicate decodes send ONE request, that a successful check-in
  * goes straight to the top of the attendance log (highlighted, no full-screen
- * overlay), that other outcomes still show their overlay, and that a
- * connection error is never displayed as success.
+ * overlay), that duplicate check-ins show a notice below the camera controls,
+ * and that a connection error is never displayed as success.
  */
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { createElement } from 'react'
@@ -190,9 +190,13 @@ describe('ScannerPage (front camera, continuous session)', () => {
       },
       { timeout: 3000, interval: 100 },
     )
-    // Non-success outcomes still use the full-screen overlay.
-    expect(await screen.findByText('ALREADY CHECKED IN')).toBeTruthy()
-    expect(screen.getByText(/Checked in at: 8:20 AM/)).toBeTruthy()
+    const notice = (await screen.findByText('ALREADY CHECKED IN')).closest('[role="status"]')
+    const controls = screen.getByRole('button', { name: /Use back camera/ }).parentElement
+    expect(notice?.previousElementSibling).toBe(controls)
+    expect(notice?.textContent).toContain('Maria Santos')
+    expect(notice?.textContent).toContain('Checked in at: 8:20 AM')
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(logRows()).toHaveLength(2)
 
     expect(camera.starts).toBe(startsBefore)
     expect(camera.stops).toBe(0)

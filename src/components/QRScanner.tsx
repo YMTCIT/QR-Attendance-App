@@ -21,6 +21,8 @@ interface QRScannerProps {
   onToggleFacing: () => void
   /** Extra buttons shown beside the camera switch (e.g. the fullscreen toggle). */
   actions?: ReactNode
+  /** Scan feedback shown below the camera controls. */
+  feedback?: ReactNode
   /** Optional logo shown directly above the camera box. */
   logo?: { src: string; alt: string }
   onStatusChange?: (status: ReturnType<typeof useCamera>['state']) => void
@@ -44,6 +46,7 @@ export function QRScanner({
   facing,
   onToggleFacing,
   actions,
+  feedback,
   logo,
   onStatusChange,
   ref,
@@ -160,7 +163,7 @@ export function QRScanner({
         {actions}
       </div>
       {/* Balances the logo slot so the camera itself stays vertically centred. */}
-      {logo && <div className="scanner-stage__spacer" aria-hidden="true" />}
+      {(logo || feedback) && <div className="scanner-stage__spacer" role="status">{feedback}</div>}
     </div>
   )
 }

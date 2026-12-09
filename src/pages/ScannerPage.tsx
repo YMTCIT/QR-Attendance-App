@@ -15,7 +15,7 @@ import { ScanGate } from '../features/attendance/scanGate'
 import { submitCheckIn } from '../features/attendance/api'
 import { overlayDurationFor } from '../features/attendance/checkInResult'
 import { ERROR_OVERLAY_MS, SAME_CODE_REARM_MS, SCAN_COOLDOWN_MS, SUCCESS_OVERLAY_MS } from '../config'
-import { formatEventDate } from '../lib/format'
+import { formatEventDate, formatTime } from '../lib/format'
 import { playErrorBeep, playSuccessBeep, playWarningBeep, unlockAudio } from '../lib/beep'
 import type { ScanOutcome } from '../types/attendance'
 
@@ -111,7 +111,7 @@ export default function ScannerPage() {
           return
         }
 
-        gate.hold() // no scans while the overlay is visible
+        gate.hold() // pause scanning until the result clears
         const duration = overlayDurationFor(result, SUCCESS_OVERLAY_MS, ERROR_OVERLAY_MS)
         setOverlayMs(duration)
         setOutcome(result)
@@ -289,6 +289,13 @@ export default function ScannerPage() {
             onToggleFacing={toggleFacing}
             onStatusChange={setCamera}
             logo={{ src: '/brand/cit-logo.svg', alt: 'CIT University' }}
+            feedback={outcome?.status === 'already' && (
+              <div className="scanner-notice">
+                <p className="scanner-notice__title">ALREADY CHECKED IN</p>
+                <p className="scanner-notice__name">{outcome.name}</p>
+                <p>Checked in at: {formatTime(outcome.scanned_at)}</p>
+              </div>
+            )}
             actions={
               <button
                 type="button"
@@ -313,7 +320,9 @@ export default function ScannerPage() {
         />
       </main>
 
-      {outcome && <FullScreenScanResult outcome={outcome} durationMs={overlayMs} fallbackEventName={event?.name} />}
+      {outcome && outcome.status !== 'already' && (
+        <FullScreenScanResult outcome={outcome} durationMs={overlayMs} fallbackEventName={event?.name} />
+      )}
     </div>
   )
 }
