@@ -29,6 +29,7 @@ export interface ActiveEvent {
   name: string
   date: string
   venue: string | null
+  logo_version: string | null
 }
 
 export interface AttendeeRow {

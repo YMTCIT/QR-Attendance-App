@@ -65,6 +65,9 @@ vi.mock('html5-qrcode', () => {
 type LogResult = { entries: { key: string; name: string; scanned_at: string }[]; total: number }
 const submitCheckIn = vi.hoisted(() => vi.fn<(code: string) => Promise<ScanOutcome>>())
 const fetchCheckInLog = vi.hoisted(() => vi.fn<(limit: number) => Promise<LogResult>>())
+const fetchEventLogo = vi.hoisted(() => vi.fn<(id: number) => Promise<string | null>>())
+const activeEvent = vi.hoisted(() => ({ logoVersion: null as string | null }))
+vi.mock('../src/features/events/api', () => ({ fetchEventLogo }))
 vi.mock('../src/features/attendance/api', () => ({
   submitCheckIn,
   fetchCheckInLog,
@@ -78,7 +81,7 @@ vi.mock('../src/hooks/useAuth', () => ({
 
 vi.mock('../src/hooks/useActiveEvent', () => ({
   useActiveEvent: () => ({
-    event: { id: 1, name: 'CIT University Event', date: '2026-12-01', venue: 'Gym' },
+    event: { id: 1, name: 'CIT University Event', date: '2026-12-01', venue: 'Gym', logo_version: activeEvent.logoVersion },
     loading: false,
     error: null,
     realtime: 'connected',
@@ -109,6 +112,8 @@ beforeEach(() => {
   localStorage.clear()
   submitCheckIn.mockReset()
   fetchCheckInLog.mockReset()
+  fetchEventLogo.mockReset()
+  activeEvent.logoVersion = null
   fetchCheckInLog.mockResolvedValue({ entries: [logEntry('Pedro Reyes', '2026-12-01T00:30:00Z')], total: 1 })
 })
 
@@ -120,9 +125,11 @@ afterEach(() => cleanup())
 
 async function renderScanner() {
   const { default: ScannerPage } = await import('../src/pages/ScannerPage')
-  render(createElement(MemoryRouter, null, createElement(ScannerPage)))
+  const page = () => createElement(MemoryRouter, null, createElement(ScannerPage))
+  const { rerender } = render(page())
   await waitFor(() => expect(camera.onSuccess).not.toBeNull())
   await screen.findByText('Ready to Scan')
+  return () => rerender(page())
 }
 
 function decode(text: string) {
@@ -145,6 +152,64 @@ describe('ScannerPage (front camera, continuous session)', () => {
     // The log loads the active event's check-ins from the server.
     expect(await screen.findByText('Pedro Reyes')).toBeTruthy()
     expect(screen.getByText('8:30 AM')).toBeTruthy()
+  })
+
+  it('positions controls and log below the camera and shows a logo only when the active event has one', async () => {
+    const updatePage = await renderScanner()
+    const preview = document.querySelector('.scanner-viewport')
+    const controls = screen.getByRole('button', { name: /Use back camera/ }).parentElement
+    const log = screen.getByRole('region', { name: 'Attendance log' })
+    const citLogo = screen.getByRole('img', { name: 'CIT University' })
+    expect(citLogo.getAttribute('src')).toBe('/brand/cit-logo.svg')
+    expect(controls?.previousElementSibling).toBe(preview)
+    expect(log.previousElementSibling).toBe(preview?.parentElement)
+    expect(fetchEventLogo).not.toHaveBeenCalled()
+    expect(screen.queryByRole('img', { name: 'CIT University Event logo' })).toBeNull()
+
+    const src = 'data:image/png;base64,iVBORw0KGgo='
+    fetchEventLogo.mockResolvedValueOnce(src)
+    activeEvent.logoVersion = 'new-logo'
+    updatePage()
+    const logo = await screen.findByRole('img', { name: 'CIT University Event logo' })
+    expect(logo.getAttribute('src')).toBe(src)
+    expect(logo.className).toBe(citLogo.className)
+    expect(fetchEventLogo).toHaveBeenCalledWith(1)
+
+    activeEvent.logoVersion = null
+    updatePage()
+    expect(screen.queryByRole('img', { name: 'CIT University Event logo' })).toBeNull()
+    expect(camera.starts).toBe(1)
+  })
+
+  it('caps the scrollable list at 20 even when a new check-in is added locally', async () => {
+    const entries = Array.from({ length: 24 }, (_, i) =>
+      logEntry(`Attendee ${i + 1}`, new Date(Date.UTC(2026, 11, 1, 0, 35 - i)).toISOString()),
+    )
+    fetchCheckInLog.mockResolvedValue({ entries, total: 24 })
+    await renderScanner()
+    const list = await screen.findByRole('list', { name: 'Recent check-ins' })
+    expect(list.tabIndex).toBe(0)
+    expect(fetchCheckInLog).toHaveBeenCalledWith(20)
+    expect(logRows()).toHaveLength(20)
+    expect(screen.getByText('24')).toBeTruthy()
+
+    submitCheckIn.mockResolvedValue({
+      status: 'ok', name: 'New attendee', event_name: 'CIT University Event', scanned_at: '2026-12-01T00:45:00Z',
+    })
+    decode('NEW')
+    await screen.findByText('New attendee')
+    expect(logRows()[0].textContent).toContain('New attendee')
+    expect(logRows()).toHaveLength(20)
+    expect(screen.queryByText('Attendee 20')).toBeNull()
+
+    const newerEntries = Array.from({ length: 20 }, (_, i) =>
+      logEntry(`Later attendee ${i + 1}`, new Date(Date.UTC(2026, 11, 1, 1, 35 - i)).toISOString()),
+    )
+    fetchCheckInLog.mockResolvedValue({ entries: newerEntries, total: 45 })
+    act(() => window.dispatchEvent(new Event('online')))
+    await screen.findByText('45')
+    expect(screen.queryByText('New attendee')).toBeNull()
+    expect(logRows()).toHaveLength(20)
   })
 
   it('sends one request for a burst of decodes and puts the name at the top of the log, highlighted, with no overlay', async () => {

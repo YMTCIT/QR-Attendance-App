@@ -13,6 +13,7 @@ import type { CameraState } from '../hooks/useCamera'
 import type { CameraChoice } from '../lib/cameraSelection'
 import { ScanGate } from '../features/attendance/scanGate'
 import { submitCheckIn } from '../features/attendance/api'
+import { fetchEventLogo } from '../features/events/api'
 import { overlayDurationFor } from '../features/attendance/checkInResult'
 import { ERROR_OVERLAY_MS, SAME_CODE_REARM_MS, SCAN_COOLDOWN_MS, SUCCESS_OVERLAY_MS } from '../config'
 import { formatEventDate, formatTime } from '../lib/format'
@@ -60,7 +61,7 @@ export default function ScannerPage() {
   const [soundOn, setSoundOn] = useState(readSoundPref)
   const [camera, setCamera] = useState<CameraState | null>(null)
   const [facing, setFacing] = useState<CameraChoice>(readCameraPref)
-  /** Kiosk view: header hidden, only scanner + attendance log + this toggle. */
+  /** Kiosk view: show the scanner area and attendance log with the header hidden. */
   const [fullscreen, setFullscreen] = useState(false)
   /** True while WE hold browser fullscreen, so leaving it (Esc / back) also exits kiosk view. */
   const browserFullscreenRef = useRef(false)
@@ -278,7 +279,15 @@ export default function ScannerPage() {
       )}
 
       <main className="scanner-main">
-        <div className="scanner-camera">
+        <div className="scanner-top">
+          <div className="scanner-logo-slot scanner-logo-slot--cit">
+            <img className="scanner-logo" src="/brand/cit-logo.svg" alt="CIT University" />
+          </div>
+          <div className="scanner-logo-slot scanner-logo-slot--event">
+            {event?.logo_version && (
+              <ScannerEventLogo key={event.logo_version} id={event.id} name={event.name} />
+            )}
+          </div>
           {/* The scanner stays mounted for the life of this page. */}
           <QRScanner
             ref={scannerRef}
@@ -288,7 +297,6 @@ export default function ScannerPage() {
             facing={facing}
             onToggleFacing={toggleFacing}
             onStatusChange={setCamera}
-            logo={{ src: '/brand/cit-logo.svg', alt: 'CIT University' }}
             feedback={outcome?.status === 'already' && (
               <div className="scanner-notice">
                 <p className="scanner-notice__title">ALREADY CHECKED IN</p>
@@ -325,4 +333,26 @@ export default function ScannerPage() {
       )}
     </div>
   )
+}
+
+function ScannerEventLogo({ id, name }: { id: number; name: string }) {
+  const [src, setSrc] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    let retry: number | undefined
+    const load = () => {
+      void fetchEventLogo(id).then(
+        (logo) => { if (!cancelled) setSrc(logo) },
+        () => { if (!cancelled) retry = window.setTimeout(load, 5_000) },
+      )
+    }
+    load()
+    return () => {
+      cancelled = true
+      window.clearTimeout(retry)
+    }
+  }, [id])
+
+  return src ? <img className="scanner-logo" src={src} alt={`${name} logo`} /> : null
 }

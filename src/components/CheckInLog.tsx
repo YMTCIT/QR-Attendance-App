@@ -14,7 +14,7 @@ interface Props {
 }
 
 /**
- * Attendance log shown beside the camera on the scanner screen. Newest first.
+ * Scrollable attendance log below the scanner. Newest first.
  * A successful check-in appears at the top, highlighted, instead of a
  * full-screen overlay. Shows only names and times.
  */
@@ -47,7 +47,7 @@ export function CheckInLog({ entries, total, loading, stale, hasEvent, highlight
           Hold your QR code up to the camera to check in.
         </p>
       ) : (
-        <ol className="checkin-log__list" aria-live="polite">
+        <ol className="checkin-log__list" tabIndex={0} aria-label="Recent check-ins" aria-live="polite">
           {entries.map((entry) => {
             const highlighted = entry.key === highlightKey
             return (

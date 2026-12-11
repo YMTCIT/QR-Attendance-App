@@ -2,6 +2,9 @@ import { supabase } from '../../lib/supabase'
 import { friendlyDbError } from '../../lib/fetchAll'
 import type { ActiveEvent, EventRow } from '../../types/database'
 
+const PNG_DATA_URL_PREFIX = 'data:image/png;base64,'
+const MAX_EVENT_LOGO_BYTES = 2 * 1024 * 1024
+
 export interface EventWithCount extends EventRow {
   registrants: number
 }
@@ -36,19 +39,45 @@ export function validateEventInput(input: EventInput): string | null {
   return null
 }
 
-export async function createEvent(input: EventInput): Promise<void> {
-  const { error } = await supabase
-    .from('events')
-    .insert({ name: input.name.trim(), date: input.date, venue: input.venue?.trim() || null })
+/** An omitted logo keeps the current image. Null removes it. */
+export async function saveEvent(id: number | null, input: EventInput, logo?: string | null): Promise<void> {
+  const { error } = await supabase.rpc('save_event', {
+    p_event_id: id,
+    p_name: input.name.trim(),
+    p_date: input.date,
+    p_venue: input.venue?.trim() || null,
+    p_logo_base64: logo?.slice(PNG_DATA_URL_PREFIX.length) ?? null,
+    p_remove_logo: logo === null,
+  })
   if (error) throw new Error(friendlyDbError(error))
 }
 
-export async function updateEvent(id: number, input: EventInput): Promise<void> {
-  const { error } = await supabase
-    .from('events')
-    .update({ name: input.name.trim(), date: input.date, venue: input.venue?.trim() || null })
-    .eq('id', id)
+export async function fetchEventLogo(id: number): Promise<string | null> {
+  const { data, error } = await supabase.rpc('get_event_logo', { p_event_id: id })
   if (error) throw new Error(friendlyDbError(error))
+  return typeof data === 'string' ? PNG_DATA_URL_PREFIX + data.replace(/\s/g, '') : null
+}
+
+export async function readEventLogo(file: File): Promise<string> {
+  if (file.size > MAX_EVENT_LOGO_BYTES) throw new Error('The PNG logo must be 2 MB or smaller.')
+
+  const src = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(new Error('Could not read the logo file.'))
+    reader.readAsDataURL(new Blob([file], { type: 'image/png' }))
+  })
+
+  if (!src.startsWith(PNG_DATA_URL_PREFIX + 'iVBORw0KGgo')) throw new Error('Choose a valid PNG image.')
+  const image = new Image()
+  image.src = src
+  try {
+    await image.decode()
+  } catch {
+    throw new Error('Choose a valid PNG image.')
+  }
+
+  return src
 }
 
 /** Atomically activate one event (or pass null to deactivate all). */

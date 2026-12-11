@@ -59,7 +59,7 @@ npx supabase db push --remote
 - `<project-ref>` is the ID in your project URL: `https://<project-ref>.supabase.co`. It's also under **Project Settings → General → Project ID**.
 - When asked for a password, use the **database password** from step a, not your Supabase account password.
 - `--remote` matters: without it, newer CLI versions try to push to a local Docker database.
-- No CLI? Run the four files in `supabase/migrations/` **in order** in the Dashboard's **SQL Editor**.
+- No CLI? Run the files in `supabase/migrations/` **in order** in the Dashboard's **SQL Editor**.
 - Do **not** run `seed.sql` in production. It's local demo data.
 
 The migrations also turn on Row Level Security for every table and enable Realtime. Nothing else to configure for those.
@@ -158,6 +158,7 @@ Before the first real event, go through the [physical-device checklist](docs/tes
 | Task | Where |
 |---|---|
 | Create an event and make it the one being scanned | **Dashboard → Events → Set active**. Only one event can be active. Tablets switch automatically. |
+| Add a scanner event logo | **Dashboard → Events → Create event** or **Edit** → **Event logo (PNG)**. The active event’s logo appears to the right of the camera. |
 | Add registrants | Automatically via [Power Automate](docs/power-automate.md), by [spreadsheet import](#4-importing-registrations), or manually under **Dashboard → Registrants**. |
 | Create scanner accounts | **Dashboard → Scanner Users → + New scanner user**. Set a temporary password, or send an email invite (needs SMTP under Authentication → Emails). |
 | Block a scanner immediately | **Dashboard → Scanner Users → Disable**. |
@@ -167,7 +168,7 @@ Before the first real event, go through the [physical-device checklist](docs/tes
 
 ### What the tablet shows
 
-The scanner screen shows the camera on one side and the **Attendance Log** on the other: everyone checked in to the active event, newest first, with their check-in time. It includes check-ins from other tablets and manual check-ins (refreshed every 10 s). The tablet shows only names and times.
+The camera sits between the CIT logo and the active event’s optional logo. The scrollable **Attendance Log** below it shows the latest 20 check-ins, newest first, and the event’s total check-in count. Check-ins from other tablets and manual check-ins refresh every 10 seconds.
 
 | Situation | What appears |
 |---|---|

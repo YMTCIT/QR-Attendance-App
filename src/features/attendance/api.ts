@@ -69,7 +69,7 @@ export function checkInLogKey(name: string, scannedAt: string): string {
   return `${name}|${Number.isNaN(ms) ? scannedAt : ms}`
 }
 
-/** Newest-first check-ins for the ACTIVE event (staff only; see migration 006). */
+/** Newest-first check-ins for the active event (staff only). */
 export async function fetchCheckInLog(limit: number): Promise<{ entries: CheckInLogEntry[]; total: number }> {
   const { data, error } = await supabase.rpc('get_recent_check_ins', { p_limit: limit })
   if (error) throw new Error(friendlyDbError(error))

@@ -73,9 +73,15 @@ export function useCheckInLog(eventId: number | null): CheckInLog {
 
       setServer({ eventId: forEvent, entries: result.entries, total: result.total, stale: false })
       const confirmed = new Set(result.entries.map((e) => e.key))
+      // A confirmed check-in can also fall outside a full server list.
+      const cutoff = result.entries[CHECK_IN_LOG_LIMIT - 1]
+      const cutoffTime = cutoff ? Date.parse(cutoff.scanned_at) : Number.NEGATIVE_INFINITY
       const now = performance.now()
       setLocal((prev) =>
-        prev.filter((l) => l.eventId === forEvent && !confirmed.has(l.entry.key) && now - l.addedAt <= PENDING_MS),
+        prev.filter(
+          (l) => l.eventId === forEvent && !confirmed.has(l.entry.key) &&
+            Date.parse(l.entry.scanned_at) > cutoffTime && now - l.addedAt <= PENDING_MS,
+        ),
       )
     } catch {
       if (!mountedRef.current || currentEventRef.current !== forEvent) return
