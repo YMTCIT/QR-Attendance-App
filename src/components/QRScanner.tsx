@@ -21,8 +21,6 @@ interface QRScannerProps {
   onToggleFacing: () => void
   /** Extra buttons shown beside the camera switch (e.g. the fullscreen toggle). */
   actions?: ReactNode
-  /** Scan feedback shown below the camera controls. */
-  feedback?: ReactNode
   onStatusChange?: (status: ReturnType<typeof useCamera>['state']) => void
   ref?: Ref<QRScannerHandle>
 }
@@ -44,7 +42,6 @@ export function QRScanner({
   facing,
   onToggleFacing,
   actions,
-  feedback,
   onStatusChange,
   ref,
 }: QRScannerProps) {
@@ -140,20 +137,23 @@ export function QRScanner({
 
       <div className="scanner-prompt" aria-live="polite">
         <span className={`ready-indicator ${processing ? 'ready-indicator--busy' : running && ready ? 'ready-indicator--ok' : ''}`}>
-          {processing ? 'Processing…' : running ? (ready ? 'Ready to Scan' : 'Please wait…') : 'Camera not ready'}
+          <span>{processing ? 'Processing…' : running ? (ready ? 'Ready to Scan' : 'Please wait…') : 'Camera not ready'}</span>
         </span>
         <button
           type="button"
           className="btn btn--ghost btn--small camera-switch"
           onClick={onToggleFacing}
           disabled={switching}
+          aria-label={`Use ${otherName} camera`}
           title={`Switch to the ${otherName} camera`}
         >
-          <span aria-hidden="true">⇄</span> Use {otherName} camera
+          <span aria-hidden="true">⇄</span>
+          <span className="scanner-prompt__label">
+            {facing === 'front' ? 'Back' : 'Front'}<span className="scanner-prompt__label-detail"> camera</span>
+          </span>
         </button>
         {actions}
       </div>
-      <div className="scanner-feedback" role="status">{feedback}</div>
     </>
   )
 }

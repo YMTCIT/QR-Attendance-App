@@ -14,9 +14,10 @@ import type { CameraChoice } from '../lib/cameraSelection'
 import { ScanGate } from '../features/attendance/scanGate'
 import { submitCheckIn } from '../features/attendance/api'
 import { fetchEventLogo } from '../features/events/api'
+import { fitEventLogo } from '../features/events/fitEventLogo'
 import { overlayDurationFor } from '../features/attendance/checkInResult'
 import { ERROR_OVERLAY_MS, SAME_CODE_REARM_MS, SCAN_COOLDOWN_MS, SUCCESS_OVERLAY_MS } from '../config'
-import { formatEventDate, formatTime } from '../lib/format'
+import { formatEventDate } from '../lib/format'
 import { playErrorBeep, playSuccessBeep, playWarningBeep, unlockAudio } from '../lib/beep'
 import type { ScanOutcome } from '../types/attendance'
 
@@ -297,22 +298,20 @@ export default function ScannerPage() {
             facing={facing}
             onToggleFacing={toggleFacing}
             onStatusChange={setCamera}
-            feedback={outcome?.status === 'already' && (
-              <div className="scanner-notice">
-                <p className="scanner-notice__title">ALREADY CHECKED IN</p>
-                <p className="scanner-notice__name">{outcome.name}</p>
-                <p>Checked in at: {formatTime(outcome.scanned_at)}</p>
-              </div>
-            )}
             actions={
               <button
                 type="button"
                 className="btn btn--ghost btn--small fullscreen-toggle"
                 onClick={() => void toggleFullscreen()}
                 aria-pressed={fullscreen}
+                aria-label={fullscreen ? 'Exit full screen' : 'Full screen'}
                 title={fullscreen ? 'Show the header again' : 'Hide the header and show only the scanner and attendance log'}
               >
-                <span aria-hidden="true">{fullscreen ? '✕' : '⛶'}</span> {fullscreen ? 'Exit full screen' : 'Full screen'}
+                <span aria-hidden="true">{fullscreen ? '✕' : '⛶'}</span>
+                <span className="scanner-prompt__label">
+                  {fullscreen ? 'Exit' : 'Full'}
+                  <span className="scanner-prompt__label-detail">{fullscreen ? ' full screen' : ' screen'}</span>
+                </span>
               </button>
             }
           />
@@ -323,6 +322,7 @@ export default function ScannerPage() {
           loading={log.loading || eventLoading}
           stale={log.stale}
           hasEvent={eventLoading || event !== null}
+          duplicate={outcome?.status === 'already' ? outcome : null}
           highlightKey={highlightKey}
           highlightMs={SUCCESS_OVERLAY_MS}
         />
@@ -343,7 +343,11 @@ function ScannerEventLogo({ id, name }: { id: number; name: string }) {
     let retry: number | undefined
     const load = () => {
       void fetchEventLogo(id).then(
-        (logo) => { if (!cancelled) setSrc(logo) },
+        async (logo) => {
+          if (cancelled) return
+          const fittedLogo = logo ? await fitEventLogo(logo) : null
+          if (!cancelled) setSrc(fittedLogo)
+        },
         () => { if (!cancelled) retry = window.setTimeout(load, 5_000) },
       )
     }

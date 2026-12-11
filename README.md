@@ -173,7 +173,7 @@ The camera sits between the CIT logo and the active event’s optional logo. The
 | Situation | What appears |
 |---|---|
 | First valid scan | The name goes to the **top of the log**, highlighted green ✓ with the time. No full-screen overlay; the next person can scan right away. |
-| Already checked in | amber **ALREADY CHECKED IN** + original time |
+| Already checked in | A temporary amber **ALREADY CHECKED IN** notice in the Attendance Log header, with the attendee name and original time. |
 | Unknown code | red **INVALID QR CODE** |
 | Registered for another event | red **NOT REGISTERED FOR THIS EVENT** |
 | No active event | red **NO ACTIVE EVENT** |

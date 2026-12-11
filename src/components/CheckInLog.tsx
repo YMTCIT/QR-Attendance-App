@@ -1,4 +1,5 @@
 import type { CheckInLogEntry } from '../features/attendance/api'
+import type { CheckInResponse } from '../types/attendance'
 import { formatNumber, formatTime } from '../lib/format'
 
 interface Props {
@@ -7,6 +8,7 @@ interface Props {
   loading: boolean
   stale: boolean
   hasEvent: boolean
+  duplicate: Extract<CheckInResponse, { status: 'already' }> | null
   /** Row to highlight: the most recent successful check-in on this tablet. */
   highlightKey: string | null
   /** Duration of the arrival animation on the highlighted row. */
@@ -18,11 +20,22 @@ interface Props {
  * A successful check-in appears at the top, highlighted, instead of a
  * full-screen overlay. Shows only names and times.
  */
-export function CheckInLog({ entries, total, loading, stale, hasEvent, highlightKey, highlightMs }: Props) {
+export function CheckInLog({ entries, total, loading, stale, hasEvent, duplicate, highlightKey, highlightMs }: Props) {
   return (
     <section className="checkin-log" aria-label="Attendance log">
       <header className="checkin-log__header">
         <h2 className="checkin-log__title">Attendance Log</h2>
+        <div className="checkin-log__feedback" role="status">
+          {duplicate && (
+            <div className="checkin-log__notice">
+              <strong>ALREADY CHECKED IN</strong>
+              <div className="checkin-log__notice-details">
+                <strong className="checkin-log__notice-name">{duplicate.name}</strong>
+                <time dateTime={duplicate.scanned_at}>Checked in at: {formatTime(duplicate.scanned_at)}</time>
+              </div>
+            </div>
+          )}
+        </div>
         {hasEvent && (
           <span className="checkin-log__count">
             <strong>{formatNumber(total)}</strong> checked in
