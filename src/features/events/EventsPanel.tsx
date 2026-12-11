@@ -266,7 +266,7 @@ function EventForm({ event, onClose, onSaved }: { event: EventWithCount | null; 
             />
           </label>
           <small id="event-logo-help" className="muted small">
-            Optional. Up to 2 MB. The scanner fits the image to the CIT logo’s proportions.
+            Optional. Up to 2 MB. The scanner scales the image to fit its panel.
           </small>
           {logoPreview && (
             <div className="event-logo-field__preview">
