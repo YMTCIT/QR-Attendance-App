@@ -4,6 +4,8 @@
  * check-in / registration functions.
  */
 import type { PGlite } from '@electric-sql/pglite'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ADMIN_ID, DISABLED_SCANNER_ID, NO_ROLE_ID, SCANNER_ID, as, createTestDb } from './helpers/pglite'
 
@@ -110,8 +112,73 @@ describe('active event', () => {
   it('exposes only minimal active-event details to scanner users', async () => {
     const r = await as(db, { userId: SCANNER_ID }, (tx) => tx.query<Json>('select * from public.get_active_event()'))
     expect(r.rows).toHaveLength(1)
-    expect(Object.keys(r.rows[0]).sort()).toEqual(['date', 'id', 'name', 'venue'])
-    expect(r.rows[0].name).toBe('Event A')
+    expect(Object.keys(r.rows[0]).sort()).toEqual(['date', 'id', 'logo_version', 'name', 'venue'])
+    expect(r.rows[0]).toMatchObject({ name: 'Event A', logo_version: null })
+  })
+
+  it('saves PNGs with events, restricts access to staff, and preserves them on ordinary edits', async () => {
+    const logo = readFileSync(join(import.meta.dirname, '../public/icons/icon-192.png')).toString('base64')
+    const replacement = readFileSync(join(import.meta.dirname, '../public/icons/icon-512.png')).toString('base64')
+    const save = (id: number | null, name: string, png: string | null = null, remove = false) =>
+      as(db, { userId: ADMIN_ID }, (tx) =>
+        tx.query('select public.save_event($1, $2, date \'2026-12-01\', null, $3, $4)', [id, name, png, remove]),
+      )
+
+    await save(null, 'Logo Event', logo)
+    const { rows: [created] } = await db.query<{ id: number }>("select id from public.events where name = 'Logo Event'")
+    const id = Number(created.id)
+    const readLogo = async (userId: string) => {
+      const { rows: [row] } = await as(db, { userId }, (tx) =>
+        tx.query<{ logo: string | null }>('select public.get_event_logo($1) as logo', [id]),
+      )
+      return row.logo?.replace(/\s/g, '') ?? null
+    }
+    const activeVersion = async () => {
+      const { rows: [row] } = await as(db, { userId: SCANNER_ID }, (tx) =>
+        tx.query<{ logo_version: string | null }>('select logo_version from public.get_active_event()'),
+      )
+      return row.logo_version
+    }
+
+    try {
+      expect(await readLogo(ADMIN_ID)).toBe(logo)
+      expect(await readLogo(SCANNER_ID)).toBeNull()
+      await expect(readLogo(DISABLED_SCANNER_ID)).rejects.toThrow(/forbidden/)
+      await expect(
+        as(db, 'anon', (tx) => tx.query('select public.get_event_logo($1)', [id])),
+      ).rejects.toThrow(/permission denied/)
+      await expect(
+        as(db, { userId: SCANNER_ID }, (tx) =>
+          tx.query("select public.save_event($1, 'Unauthorized', date '2026-12-01', null)", [id]),
+        ),
+      ).rejects.toThrow(/forbidden/)
+
+      await as(db, { userId: ADMIN_ID }, (tx) => tx.query('select public.set_active_event($1)', [id]))
+      const version = await activeVersion()
+      expect(version).toBeTruthy()
+      expect(await readLogo(SCANNER_ID)).toBe(logo)
+      await save(id, 'Renamed Logo Event')
+      expect(await readLogo(SCANNER_ID)).toBe(logo)
+      expect(await activeVersion()).toBe(version)
+
+      await expect(save(id, 'Invalid Logo Event', 'bm90LWEtcG5n')).rejects.toThrow(/check constraint/)
+      const active = await db.query<{ name: string }>('select name from public.events where id = $1', [id])
+      expect(active.rows[0].name).toBe('Renamed Logo Event')
+      expect(await readLogo(SCANNER_ID)).toBe(logo)
+
+      await save(id, 'Renamed Logo Event', replacement)
+      expect(await readLogo(SCANNER_ID)).toBe(replacement)
+      expect(await activeVersion()).not.toBe(version)
+
+      await save(id, 'Renamed Logo Event', null, true)
+      expect(await readLogo(SCANNER_ID)).toBeNull()
+      expect(await activeVersion()).toBeNull()
+    } finally {
+      await as(db, { userId: ADMIN_ID }, async (tx) => {
+        await tx.query('delete from public.events where id = $1', [id])
+        await tx.query('select public.set_active_event($1)', [eventA])
+      })
+    }
   })
 })
 
@@ -432,7 +499,7 @@ describe('deleting all registrants of one event', () => {
 
 describe('scanner attendance log (get_recent_check_ins)', () => {
   type LogRow = { attendance_id: number; name: string; scanned_at: string; total: number }
-  const logAs = (userId: string, limit = 50) =>
+  const logAs = (userId: string, limit = 20) =>
     as(db, { userId }, (tx) => tx.query<LogRow>('select * from public.get_recent_check_ins($1)', [limit]))
 
   it('returns only name + time for the ACTIVE event, newest first, to scanner users', async () => {
@@ -464,11 +531,23 @@ describe('scanner attendance log (get_recent_check_ins)', () => {
     expect(r.rows.map((x) => x.name)).not.toContain('Maria Santos')
   })
 
-  it('clamps the limit and still reports the full total', async () => {
-    const r = await logAs(SCANNER_ID, 1)
-    expect(r.rows).toHaveLength(1)
-    expect(Number(r.rows[0].total)).toBeGreaterThanOrEqual(2)
-    await expect(logAs(SCANNER_ID, 100000)).resolves.toBeTruthy()
+  it('caps requests at the latest 20 check-ins and still reports the full total', async () => {
+    await db.query(
+      `with sample as (
+         insert into public.attendees (qr_code, name, event_id, source)
+         select 'LOG-CAP-' || i, 'Log attendee ' || i, $1, 'manual' from generate_series(1, 25) i
+         returning id
+       )
+       insert into public.attendance (event_id, attendee_id, check_in_method, scanned_at)
+       select $1, id, 'manual', now() + interval '2 hours' from sample order by id`,
+      [eventA],
+    )
+    const expected = await db.query<{ n: number }>('select count(*)::int as n from public.attendance where event_id = $1', [eventA])
+    const latest = await logAs(SCANNER_ID, 100000)
+    expect(latest.rows).toHaveLength(20)
+    expect(latest.rows[0].name).toBe('Log attendee 25')
+    expect(Number(latest.rows[0].total)).toBe(expected.rows[0].n)
+    expect((await logAs(SCANNER_ID, 1)).rows).toEqual(latest.rows.slice(0, 1))
   })
 
   it('refuses disabled, role-less and anonymous callers', async () => {

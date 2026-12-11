@@ -23,8 +23,6 @@ interface QRScannerProps {
   actions?: ReactNode
   /** Scan feedback shown below the camera controls. */
   feedback?: ReactNode
-  /** Optional logo shown directly above the camera box. */
-  logo?: { src: string; alt: string }
   onStatusChange?: (status: ReturnType<typeof useCamera>['state']) => void
   ref?: Ref<QRScannerHandle>
 }
@@ -47,7 +45,6 @@ export function QRScanner({
   onToggleFacing,
   actions,
   feedback,
-  logo,
   onStatusChange,
   ref,
 }: QRScannerProps) {
@@ -115,13 +112,7 @@ export function QRScanner({
   const otherName = facing === 'front' ? 'back' : 'front'
 
   return (
-    <div className={`scanner-stage${logo ? ' scanner-stage--with-logo' : ''}`}>
-      {logo && (
-        // Fills the free space above the camera and centres the logo in it.
-        <div className="scanner-logo-slot">
-          <img className="scanner-logo" src={logo.src} alt={logo.alt} />
-        </div>
-      )}
+    <>
       <div className="scanner-viewport" ref={viewportRef} style={running && ratio ? { aspectRatio: String(ratio) } : undefined}>
         <div className="scanner-scaler" style={{ width: RENDER_WIDTH, transform: `translate(-50%, -50%) scale(${scale})` }}>
           <div
@@ -162,9 +153,8 @@ export function QRScanner({
         </button>
         {actions}
       </div>
-      {/* Balances the logo slot so the camera itself stays vertically centred. */}
-      {(logo || feedback) && <div className="scanner-stage__spacer" role="status">{feedback}</div>}
-    </div>
+      <div className="scanner-feedback" role="status">{feedback}</div>
+    </>
   )
 }
 

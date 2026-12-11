@@ -35,7 +35,7 @@ export const SUCCESS_OVERLAY_MS = readMs('VITE_SUCCESS_OVERLAY_MS', 1200, 500, 1
 export const CHECK_IN_LOG_REFRESH_MS = readMs('VITE_CHECK_IN_LOG_REFRESH_MS', 10000, 3000, 120000)
 
 /** Number of most recent check-ins shown in the scanner's attendance log. */
-export const CHECK_IN_LOG_LIMIT = 50
+export const CHECK_IN_LOG_LIMIT = 20
 
 /** How long duplicate / invalid / error overlays stay up. */
 export const ERROR_OVERLAY_MS = readMs('VITE_ERROR_OVERLAY_MS', 2500, 500, 15000)

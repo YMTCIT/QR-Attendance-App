@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Modal } from '../../components/Modal'
 import { formatEventDate, formatNumber } from '../../lib/format'
-import { createEvent, deleteEvent, setActiveEvent, updateEvent, validateEventInput, type EventWithCount } from './api'
+import { deleteEvent, fetchEventLogo, readEventLogo, saveEvent, setActiveEvent, validateEventInput, type EventWithCount } from './api'
 
 interface Props {
   events: EventWithCount[]
@@ -151,10 +151,52 @@ function EventForm({ event, onClose, onSaved }: { event: EventWithCount | null; 
   const [name, setName] = useState(event?.name ?? '')
   const [date, setDate] = useState(event?.date ?? todayInManila())
   const [venue, setVenue] = useState(event?.venue ?? '')
+  const [savedLogo, setSavedLogo] = useState<string | null>(null)
+  const [logo, setLogo] = useState<string | null>()
+  const [logoError, setLogoError] = useState<string | null>(null)
+  const [logoLoadFailed, setLogoLoadFailed] = useState(false)
+  const [readingLogo, setReadingLogo] = useState(false)
+  const logoInput = useRef<HTMLInputElement>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const eventId = event?.id ?? null
+  const logoPreview = logo === undefined ? savedLogo : logo
+  const savingDisabled = busy || readingLogo
+
+  useEffect(() => {
+    if (eventId === null) return
+    let cancelled = false
+    void fetchEventLogo(eventId).then(
+      (src) => { if (!cancelled) setSavedLogo(src) },
+      () => { if (!cancelled) setLogoLoadFailed(true) },
+    )
+    return () => { cancelled = true }
+  }, [eventId])
+
+  const selectLogo = async (change: ChangeEvent<HTMLInputElement>) => {
+    const input = change.currentTarget
+    const file = input.files?.[0]
+    if (!file) return
+    setReadingLogo(true)
+    setLogoError(null)
+    try {
+      setLogo(await readEventLogo(file))
+    } catch (e) {
+      input.value = ''
+      setLogoError(e instanceof Error ? e.message : 'Could not read the logo file.')
+    } finally {
+      setReadingLogo(false)
+    }
+  }
+
+  const removeLogo = () => {
+    if (logoInput.current) logoInput.current.value = ''
+    setLogo(savedLogo ? null : undefined)
+    setLogoError(null)
+  }
 
   const save = async () => {
+    if (savingDisabled) return
     const input = { name, date, venue: venue.trim() || null }
     const invalid = validateEventInput(input)
     if (invalid) {
@@ -164,8 +206,7 @@ function EventForm({ event, onClose, onSaved }: { event: EventWithCount | null; 
     setBusy(true)
     setError(null)
     try {
-      if (event) await updateEvent(event.id, input)
-      else await createEvent(input)
+      await saveEvent(eventId, input, logo)
       onSaved()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save the event.')
@@ -183,7 +224,7 @@ function EventForm({ event, onClose, onSaved }: { event: EventWithCount | null; 
           <button type="button" className="btn btn--ghost" onClick={onClose} disabled={busy}>
             Cancel
           </button>
-          <button type="button" className="btn btn--primary" onClick={() => void save()} disabled={busy}>
+          <button type="button" className="btn btn--primary" onClick={() => void save()} disabled={savingDisabled}>
             {busy ? 'Saving…' : 'Save'}
           </button>
         </>
@@ -212,6 +253,36 @@ function EventForm({ event, onClose, onSaved }: { event: EventWithCount | null; 
           <span>Venue</span>
           <input value={venue} maxLength={200} onChange={(e) => setVenue(e.target.value)} />
         </label>
+        <div className="event-logo-field">
+          <label className="field">
+            <span>Event logo (PNG)</span>
+            <input
+              ref={logoInput}
+              type="file"
+              accept=".png,image/png"
+              aria-describedby="event-logo-help"
+              disabled={savingDisabled}
+              onChange={(e) => void selectLogo(e)}
+            />
+          </label>
+          <small id="event-logo-help" className="muted small">
+            Optional. Up to 2 MB. The scanner fits the image to the CIT logo’s proportions.
+          </small>
+          {logoPreview && (
+            <div className="event-logo-field__preview">
+              <img src={logoPreview} alt="Event logo preview" />
+              <button type="button" className="btn btn--small btn--ghost" onClick={removeLogo} disabled={savingDisabled}>
+                {savedLogo ? 'Remove logo' : 'Clear selected logo'}
+              </button>
+            </div>
+          )}
+          {logo === null && <p className="muted small" role="status">The logo will be removed when you save.</p>}
+          {logoError ? (
+            <p className="field-error small" role="alert">{logoError}</p>
+          ) : logo === undefined && logoLoadFailed && (
+            <p className="muted small" role="status">Could not load the current logo.</p>
+          )}
+        </div>
         <button type="submit" hidden />
       </form>
       {error && <p className="form-error">{error}</p>}
